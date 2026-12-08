@@ -8,7 +8,7 @@ import Head from 'next/head';
 import { Key, RefreshCw, Copy, Eye, EyeOff, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const DEFAULT_API = 'https://signagepramitha-production.up.railway.app';
+const DEFAULT_API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export default function PasswordPage() {
   const [secret,     setSecret]     = useState('');
@@ -161,7 +161,7 @@ export default function PasswordPage() {
                   <p>1. Klik <strong className="text-white">Tampilkan</strong> untuk melihat password</p>
                   <p>2. Klik <strong className="text-white">Salin</strong> atau catat passwordnya</p>
                   <p>3. Bagikan ke operator via WhatsApp/pesan</p>
-                  <p>4. Operator buka: <code className="text-blue-400">signagepramitha.vercel.app/admin</code></p>
+                  <p>4. Operator buka: <code className="text-blue-400">/admin</code></p>
                   <p>5. Masukkan password → Masuk ke CMS</p>
                 </div>
                 <div className="mt-3 p-3 bg-yellow-950/30 border border-yellow-800/40 rounded-xl">

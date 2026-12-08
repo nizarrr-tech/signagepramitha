@@ -1,7 +1,14 @@
-import { Controller, Post, Param, Body, Get, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Param, Body, Get } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { QueueService } from './queue.service';
 import { SignageGateway } from '../gateway/signage.gateway';
+import { CallQueueDto, UpdateLoketDto } from './dto/call-queue.dto';
+import { Public } from '../common/decorators/public.decorator';
+import { RequirePermission } from '../common/decorators/require-permission.decorator';
+import { CurrentUser, JwtPayload } from '../common/decorators/current-user.decorator';
+import { ScopedTenant } from '../common/decorators/scoped-tenant.decorator';
 
+@ApiTags('Queue')
 @Controller('api/signage')
 export class QueueController {
   constructor(
@@ -9,48 +16,45 @@ export class QueueController {
     private readonly gateway: SignageGateway,
   ) {}
 
-  /** GET /api/signage/:clientId/queue - Ambil semua slot antrian */
+  /** Public — player polls this */
+  @Public()
   @Get(':clientId/queue')
-  async getQueue(@Param('clientId') clientId: string) {
+  getQueue(@Param('clientId') clientId: string) {
     return this.queueService.getSlots(clientId);
   }
 
-  /**
-   * POST /api/signage/:clientId/queue/call
-   * Body: { slotNumber: 1-5, action: "next"|"repeat"|"manual", number?: string }
-   */
+  @ApiBearerAuth()
+  @RequirePermission('queue.call')
   @Post(':clientId/queue/call')
   async callQueue(
-    @Param('clientId') clientId: string,
-    @Body() body: { slotNumber: number; action: 'next' | 'repeat' | 'manual'; number?: string },
+    @ScopedTenant(true) tenantId: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() body: CallQueueDto,
   ) {
-    const slot = await this.queueService.callQueue(clientId, body);
-
-    // Emit real-time ke semua player
-    this.gateway.emitQueueUpdate(clientId, {
-      slotNumber: slot.slotNumber,
-      loketName: slot.loketName,
+    const slot = await this.queueService.callQueue(tenantId, body, user.sub);
+    this.gateway.emitQueueUpdate(tenantId, {
+      slotNumber:    slot.slotNumber,
+      loketName:     slot.loketName,
       currentNumber: slot.currentNumber,
     });
-
-    return {
-      message: `Antrian ${slot.loketName} dipanggil: ${slot.currentNumber}`,
-      slot,
-    };
+    return { message: `Antrian ${slot.loketName} dipanggil: ${slot.currentNumber}`, slot };
   }
 
-  /** POST /api/signage/:clientId/queue/reset - Reset semua slot ke 000 */
+  @ApiBearerAuth()
+  @RequirePermission('queue.reset')
   @Post(':clientId/queue/reset')
-  async resetQueue(@Param('clientId') clientId: string) {
-    return this.queueService.resetAll(clientId);
+  resetQueue(@ScopedTenant(true) tenantId: string, @CurrentUser() user: JwtPayload) {
+    return this.queueService.resetAll(tenantId, user.sub);
   }
 
-  /** POST /api/signage/:clientId/queue/loket - Update nama loket */
+  @ApiBearerAuth()
+  @RequirePermission('queue.call')
   @Post(':clientId/queue/loket')
-  async updateLoket(
-    @Param('clientId') clientId: string,
-    @Body() body: { slotNumber: number; loketName: string },
+  updateLoket(
+    @ScopedTenant(true) tenantId: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() body: UpdateLoketDto,
   ) {
-    return this.queueService.updateLoketName(clientId, body.slotNumber, body.loketName);
+    return this.queueService.updateLoketName(tenantId, body.slotNumber, body.loketName, user.sub);
   }
 }

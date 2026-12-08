@@ -9,13 +9,13 @@ import {
   ZoneRect, ScheduleRow, CustomZone
 } from '../lib/types';
 
+import { getServerUrl } from '../lib/network';
+
 const CANVAS_W = 1920;
 const CANVAS_H = 1080;
 
-// URL backend — SSR safe (env variable, bukan localStorage)
-const DEFAULT_API =
-  process.env.NEXT_PUBLIC_API_URL ||
-  'https://signagepramitha-production.up.railway.app';
+// URL backend — SSR safe (env variable / network config)
+const DEFAULT_API = getServerUrl();
 
 // ─── Types ────────────────────────────────────────────────
 interface QSlot { slotNumber: number; loketName: string; currentNumber: string; }
@@ -124,7 +124,7 @@ export default function PlayerApp() {
   const params   = new URLSearchParams(
     typeof window !== 'undefined' ? window.location.search : ''
   );
-  const clientId = params.get('client') || 'PRAMITHA';
+  const clientId = params.get('client') || process.env.NEXT_PUBLIC_DEFAULT_CLIENT || '';
   const apiUrl   = params.get('api')    || DEFAULT_API;
 
   // Refs
@@ -137,7 +137,7 @@ export default function PlayerApp() {
   // State
   const [layout,  setLayout]  = useState<LayoutConfig>(DEFAULT_LAYOUT);
   const [theme,   setTheme]   = useState('#dc2626');
-  const [clinic,  setClinic]  = useState('Klinik Pramitha');
+  const [clinic,  setClinic]  = useState(clientId || 'Digital Signage');
   const [bg,      setBg]      = useState('');
   const [imgs,    setImgs]    = useState<string[]>([]);
   const [rtxt,    setRtxt]    = useState('Selamat datang...');
@@ -183,15 +183,16 @@ export default function PlayerApp() {
 
   // ── Apply state ─────────────────────────────────────────
   const apply = useCallback((d: SData) => {
+    setSlots(d.queueSlots || []);
     const c = d.content;
+    if (!c) return;
     setLayout(c.layoutConfig  || DEFAULT_LAYOUT);
     setTheme(c.themeColor     || '#dc2626');
-    setClinic(c.clinicName    || 'Klinik Pramitha');
+    setClinic(c.clinicName    || clientId || 'Digital Signage');
     setBg(c.backgroundUrl     || '');
     setImgs(c.videoUrls       || []);
-    setRtxt(c.runningText     || 'Selamat datang...');
+    setRtxt(c.runningText     || '');
     setSched(c.scheduleTable  || []);
-    setSlots(d.queueSlots     || []);
 
     // Build main image slideshow
     setTimeout(() => {

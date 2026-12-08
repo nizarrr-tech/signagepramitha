@@ -1,42 +1,48 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { CallQueueDto } from './dto/call-queue.dto';
 
 @Injectable()
 export class QueueService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+  ) {}
 
-  async getSlots(clientId: string) {
+  async resolveTenantId(idOrSlug: string): Promise<string> {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: {
+        isActive: true,
+        OR: [{ id: idOrSlug }, { slug: idOrSlug.toLowerCase() }],
+      },
+      select: { id: true },
+    });
+    return tenant?.id || idOrSlug;
+  }
+
+  async getSlots(idOrSlug: string) {
+    const tenantId = await this.resolveTenantId(idOrSlug);
     const slots = await this.prisma.queueSlot.findMany({
-      where: { clientId },
+      where:   { tenantId },
       orderBy: { slotNumber: 'asc' },
     });
-    if (!slots.length) throw new NotFoundException(`Client ${clientId} tidak ditemukan atau belum ada slot`);
+    if (!slots.length) throw new NotFoundException(`Tenant ${idOrSlug} tidak ditemukan atau belum ada slot`);
     return slots;
   }
 
-  async callQueue(
-    clientId: string,
-    body: { slotNumber: number; action: 'next' | 'repeat' | 'manual'; number?: string },
-  ) {
+  async callQueue(tenantId: string, body: CallQueueDto, actorUserId?: string) {
     const { slotNumber, action, number } = body;
 
-    if (slotNumber < 1 || slotNumber > 5) {
-      throw new BadRequestException('slotNumber harus antara 1 dan 5');
-    }
-
     const slot = await this.prisma.queueSlot.findUnique({
-      where: { clientId_slotNumber: { clientId, slotNumber } },
+      where: { tenantId_slotNumber: { tenantId, slotNumber } },
     });
-
     if (!slot) throw new NotFoundException(`Slot ${slotNumber} tidak ditemukan`);
 
     let newNumber = slot.currentNumber;
-
     if (action === 'next') {
-      // Increment number: handles both numeric and alphanumeric (e.g., A001 -> A002, 010 -> 011)
       newNumber = this.incrementNumber(slot.currentNumber);
     } else if (action === 'repeat') {
-      // Keep current number, just re-broadcast
       newNumber = slot.currentNumber;
     } else if (action === 'manual') {
       if (!number) throw new BadRequestException('number diperlukan untuk action manual');
@@ -44,40 +50,68 @@ export class QueueService {
     }
 
     const updated = await this.prisma.queueSlot.update({
-      where: { clientId_slotNumber: { clientId, slotNumber } },
-      data: { currentNumber: newNumber },
+      where: { tenantId_slotNumber: { tenantId, slotNumber } },
+      data:  { currentNumber: newNumber },
+    });
+
+    await this.audit.log({
+      tenantId,
+      userId: actorUserId,
+      action: 'queue.call',
+      entityType: 'QueueSlot',
+      entityId: updated.id,
+      before: { slotNumber, currentNumber: slot.currentNumber },
+      after: { slotNumber, action, currentNumber: newNumber },
     });
 
     return updated;
   }
 
-  async resetAll(clientId: string) {
+  async resetAll(tenantId: string, actorUserId?: string) {
     await this.prisma.queueSlot.updateMany({
-      where: { clientId },
-      data: { currentNumber: '000' },
+      where: { tenantId },
+      data:  { currentNumber: '000' },
+    });
+    await this.audit.log({
+      tenantId,
+      userId: actorUserId,
+      action: 'queue.reset',
+      entityType: 'QueueSlot',
+      after: { currentNumber: '000' },
     });
     return { message: 'Semua slot antrian direset ke 000' };
   }
 
-  async updateLoketName(clientId: string, slotNumber: number, loketName: string) {
-    return this.prisma.queueSlot.update({
-      where: { clientId_slotNumber: { clientId, slotNumber } },
-      data: { loketName },
+  async updateLoketName(tenantId: string, slotNumber: number, loketName: string, actorUserId?: string) {
+    const existing = await this.prisma.queueSlot.findUnique({
+      where: { tenantId_slotNumber: { tenantId, slotNumber } },
     });
+    const updated = await this.prisma.queueSlot.update({
+      where: { tenantId_slotNumber: { tenantId, slotNumber } },
+      data:  { loketName },
+    });
+    await this.audit.log({
+      tenantId,
+      userId: actorUserId,
+      action: 'queue.loket.update',
+      entityType: 'QueueSlot',
+      entityId: updated.id,
+      before: existing ? { loketName: existing.loketName } : null,
+      after: { loketName },
+    });
+    return updated;
   }
 
   private incrementNumber(current: string): string {
-    // Detect prefix (letters) and numeric suffix
     const match = current.match(/^([A-Za-z]*)(\d+)$/);
     if (!match) return '001';
-
-    const prefix = match[1];
+    const prefix  = match[1];
     const numPart = match[2];
-    const padLen = numPart.length;
-    const next = parseInt(numPart, 10) + 1;
-
-    // Reset to 1 if overflow
-    const nextStr = next > Math.pow(10, padLen) - 1 ? '1'.padStart(padLen, '0') : String(next).padStart(padLen, '0');
+    const padLen  = numPart.length;
+    const next    = parseInt(numPart, 10) + 1;
+    const nextStr = next > Math.pow(10, padLen) - 1
+      ? '1'.padStart(padLen, '0')
+      : String(next).padStart(padLen, '0');
     return prefix + nextStr;
   }
 }

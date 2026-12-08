@@ -1,11 +1,31 @@
-import { Module } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { JwtStrategy } from './jwt.strategy';
 import { PrismaService } from '../prisma.service';
+import { PermissionRegistry } from '../rbac/permission-registry';
+import { getJwtAccessSecret } from './jwt.config';
 
 @Module({
+  imports: [
+    PassportModule.register({ defaultStrategy: 'jwt' }),
+    JwtModule.register({
+      secret:      getJwtAccessSecret(),
+      signOptions: { expiresIn: process.env.JWT_ACCESS_EXPIRY || '15m' },
+    }),
+  ],
   controllers: [AuthController],
-  providers: [AuthService, PrismaService],
-  exports: [AuthService],
+  providers:   [AuthService, JwtStrategy, PrismaService],
+  exports:     [AuthService, JwtModule],
 })
-export class AuthModule {}
+export class AuthModule implements OnModuleInit {
+  constructor(private registry: PermissionRegistry) {}
+
+  onModuleInit() {
+    this.registry.declare([
+      { key: 'auth.login', description: 'Login to CMS', module: 'auth' },
+    ]);
+  }
+}

@@ -7,30 +7,170 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Client {
-  id               String          @id
-  description      String          @default("")
-  activeTemplateId String?
-  signageContent   SignageContent?
-  queueSlots       QueueSlot[]
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+// ─── Tenant (replaces Client) ────────────────────────────
+model Tenant {
+  id          String   @id               // e.g. "PRAMITHA" — kept for player URL compat
+  name        String
+  slug        String   @unique
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users           User[]
+  signageContents SignageContent[]
+  queueSlots      QueueSlot[]
+  mediaResources  MediaResource[]
+  settings        Setting[]
+  auditLogs       AuditLog[]
+  roles           Role[]
+  screens         Screen[]
+  screenGroups    ScreenGroup[]
+  layouts         Layout[]
+  deviceTokens    DeviceToken[]
+  playlists       Playlist[]
+  emergencyOverrides EmergencyOverride[]
+  advertisers     Advertiser[]
+  adCampaigns     AdCampaign[]
+  adCreatives     AdCreative[]
+  adPlacements    AdPlacement[]
+  proofOfPlays    ProofOfPlay[]
 }
 
-model MediaResource {
+// ─── User ────────────────────────────────────────────────
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @db.VarChar(255)
+  displayName  String   @default("")
+  tenantId     String?                       // null = super admin
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id])
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  roles         UserRole[]
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+  screenAccess  UserScreenAccess[]
+
+  @@index([tenantId])
+}
+
+model UserScreenAccess {
   id        String   @id @default(cuid())
-  filename  String
-  url       String   @db.Text
-  publicId  String?
-  type      String
-  duration  Int?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopeType String   @default("SCREEN") // SCREEN | GROUP
+  targetId  String
   createdAt DateTime @default(now())
+
+  @@unique([userId, scopeType, targetId])
+  @@index([userId])
 }
 
+// ─── Refresh Token ───────────────────────────────────────
+model RefreshToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique @db.VarChar(255) // SHA-256 of raw token
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ─── RBAC ────────────────────────────────────────────────
+model Role {
+  id          String   @id @default(cuid())
+  tenantId    String?                        // null = system-wide
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id])
+  name        String
+  description String   @default("")
+  isSystem    Boolean  @default(false)       // cannot be deleted
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique              // e.g. "queue.call"
+  description String   @default("")
+  module      String   @default("")
+
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+// ─── Audit Log ───────────────────────────────────────────
+model AuditLog {
+  id         String   @id @default(cuid())
+  tenantId   String?
+  tenant     Tenant?  @relation(fields: [tenantId], references: [id])
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String                        // e.g. "content.publish"
+  entityType String?
+  entityId   String?
+  ipAddress  String?  @db.VarChar(45)
+  userAgent  String?  @db.Text
+  before     String?  @db.Text
+  after      String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// ─── Settings ────────────────────────────────────────────
+model Setting {
+  id          String   @id @default(cuid())
+  tenantId    String?
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id])
+  key         String
+  value       String   @db.Text
+  type        String   @default("STRING")  // STRING | NUMBER | BOOLEAN | JSON
+  description String?
+  isPublic    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, key])
+  @@index([tenantId])
+  @@index([isPublic])
+}
+
+// ─── Signage Content ─────────────────────────────────────
 model SignageContent {
   id             String   @id @default(cuid())
-  clientId       String   @unique
-  client         Client   @relation(fields: [clientId], references: [id])
+  tenantId       String   @unique
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
   videoUrls      String   @db.Text
   slideUrls      String   @db.Text
   runningText    String   @db.Text
@@ -39,23 +179,399 @@ model SignageContent {
   layoutConfig   String   @db.Text
   clinicName     String   @default("Klinik Pramitha")
   themeColor     String   @default("#dc2626")
+  status         String   @default("PUBLISHED") // DRAFT | PENDING_REVIEW | PUBLISHED
   updatedAt      DateTime @updatedAt
 }
 
+// ─── Queue Slot ──────────────────────────────────────────
 model QueueSlot {
   id            String   @id @default(cuid())
-  clientId      String
-  client        Client   @relation(fields: [clientId], references: [id])
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
   slotNumber    Int
   loketName     String   @default("")
   currentNumber String   @default("")
   updatedAt     DateTime @updatedAt
 
-  @@unique([clientId, slotNumber])
+  @@unique([tenantId, slotNumber])
+  @@index([tenantId])
 }
 
+// ─── Media Resource ──────────────────────────────────────
+model MediaResource {
+  id           String   @id @default(cuid())
+  tenantId     String?
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id])
+  filename     String
+  originalName String   @default("")
+  url          String   @db.Text
+  publicId     String?
+  thumbnailUrl String?  @db.Text
+  type         String   // IMAGE | VIDEO | PDF
+  mimeType     String   @default("")
+  sizeBytes    Int      @default(0)
+  width        Int?
+  height       Int?
+  duration     Int?
+  folder       String   @default("root")
+  tags         String   @default("[]") @db.Text
+  metadataJson String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, folder])
+  @@index([tenantId, type])
+}
+
+// ─── Phase 3: Widget Cache ───────────────────────────────
+model WidgetCache {
+  id          String   @id @default(cuid())
+  tenantId    String?
+  widgetKey   String
+  cacheKey    String
+  payloadJson String   @db.LongText
+  expiresAt   DateTime
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, widgetKey, cacheKey])
+  @@index([expiresAt])
+}
+
+// ─── Phase 4: Playlists, Scheduling & Emergency Override ───
+model Playlist {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  tenant                Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name                  String
+  description           String   @default("")
+  loop                  Boolean  @default(true)
+  defaultTransition     String   @default("fade")
+  fallbackWidgetKey     String?
+  fallbackConfigJson    String?  @db.Text
+  scheduleJson          String?  @db.Text
+  status                String   @default("DRAFT") // DRAFT | PENDING_REVIEW | PUBLISHED
+  publishedSnapshotJson String?  @db.LongText
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  items PlaylistItem[]
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model PlaylistItem {
+  id           String   @id @default(cuid())
+  playlistId   String
+  playlist     Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  orderIndex   Int      @default(0)
+  widgetKey    String
+  configJson   String   @db.LongText
+  durationSec  Int      @default(10)
+  transition   String   @default("fade")
+  scheduleJson String?  @db.Text
+  isEnabled    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([playlistId, orderIndex])
+}
+
+model EmergencyOverride {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title       String
+  targetType  String   @default("ALL") // ALL | GROUP | SCREEN
+  targetId    String?
+  widgetKey   String   @default("text")
+  configJson  String   @db.LongText
+  priority    Int      @default(100)
+  startsAt    DateTime @default(now())
+  expiresAt   DateTime
+  isActive    Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, isActive, expiresAt])
+}
+
+// ─── Phase 5: Paid Advertising & Proof-of-Play ───────────
+model Advertiser {
+  id             String   @id @default(cuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  contactName    String   @default("")
+  contactEmail   String   @default("")
+  contactPhone   String   @default("")
+  billingAddress String   @default("") @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  campaigns AdCampaign[]
+
+  @@index([tenantId])
+}
+
+model AdCampaign {
+  id           String     @id @default(cuid())
+  tenantId     String
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  advertiserId String
+  advertiser   Advertiser @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
+  name         String
+  budgetCents  Int        @default(0)
+  currency     String     @default("IDR")
+  status       String     @default("active")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  creatives  AdCreative[]
+  placements AdPlacement[]
+
+  @@index([tenantId])
+  @@index([advertiserId])
+}
+
+model AdCreative {
+  id          String     @id @default(cuid())
+  tenantId    String
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaignId  String
+  campaign    AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name        String
+  mediaId     String?
+  widgetKey   String     @default("image")
+  configJson  String     @db.LongText
+  durationSec Int        @default(15)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  placements AdPlacement[]
+
+  @@index([tenantId])
+  @@index([campaignId])
+}
+
+model AdPlacement {
+  id                String     @id @default(cuid())
+  tenantId          String
+  tenant            Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaignId        String
+  campaign          AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  creativeId        String
+  creative          AdCreative @relation(fields: [creativeId], references: [id], onDelete: Cascade)
+  targetType        String     @default("ALL") // ALL | GROUP | SCREEN
+  targetId          String?
+  layoutId          String?
+  zoneId            String?
+  startDate         String     // YYYY-MM-DD
+  endDate           String     // YYYY-MM-DD
+  daysOfWeekJson    String     @default("[]") @db.Text
+  timeSlotsJson     String     @default("[]") @db.Text
+  durationSec       Int        @default(15)
+  frequency         Int        @default(1) // play every N items or minutes
+  rotationRule      String     @default("EVERY_N_ITEMS") // EVERY_N_ITEMS | EVERY_N_MINUTES | FIXED_TIME
+  priority          Int        @default(10)
+  pricePerPlayCents Int        @default(0)
+  flatPriceCents    Int        @default(0)
+  status            String     @default("draft") // draft | scheduled | active | paused | expired
+  approvalStatus    String     @default("DRAFT") // DRAFT | PENDING_REVIEW | PUBLISHED
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  proofOfPlays ProofOfPlay[]
+
+  @@index([tenantId, status, approvalStatus])
+  @@index([startDate, endDate])
+}
+
+model ProofOfPlay {
+  id             String       @id @default(cuid())
+  eventId        String       @unique
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  screenId       String
+  placementId    String?
+  placement      AdPlacement? @relation(fields: [placementId], references: [id], onDelete: SetNull)
+  creativeId     String?
+  playlistItemId String?
+  zoneId         String?
+  playedAt       DateTime
+  durationSec    Int          @default(0)
+  billableCents  Int          @default(0)
+  createdAt      DateTime     @default(now())
+
+  @@index([tenantId, playedAt])
+  @@index([placementId, playedAt])
+  @@index([screenId, playedAt])
+}
+
+// ─── Phase 6: Player Error Logs ──────────────────────────
+model PlayerErrorLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  screenId  String
+  message   String   @db.Text
+  stack     String?  @db.Text
+  context   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([screenId, createdAt])
+}
+
+// ─── Phase 7: Monitoring Alerts ──────────────────────────
+model AlertEvent {
+  id               String    @id @default(cuid())
+  tenantId         String
+  screenId         String
+  type             String    @default("SCREEN_OFFLINE")
+  severity         String    @default("CRITICAL")
+  message          String    @db.Text
+  channelsSent     String    @default("[\"in_app\"]") @db.Text
+  acknowledgedAt   DateTime?
+  acknowledgedById String?
+  createdAt        DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([screenId, createdAt])
+}
+
+// ─── CmsPassword (legacy — keep during transition) ───────
 model CmsPassword {
   id        String   @id @default(cuid())
-  password  String
+  password  String   @db.VarChar(255)
   createdAt DateTime @default(now())
+}
+
+// ─── Phase 2: Layouts, Screen Groups, Screens, Device Pairing ───
+model Layout {
+  id             String   @id @default(cuid())
+  tenantId       String?
+  tenant         Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  description    String   @default("")
+  canvasWidth    Int      @default(1920)
+  canvasHeight   Int      @default(1080)
+  orientation    String   @default("LANDSCAPE") // LANDSCAPE | PORTRAIT
+  currentVersion Int      @default(1)
+  status         String   @default("PUBLISHED") // DRAFT | PENDING_REVIEW | PUBLISHED
+  isTemplate     Boolean  @default(false)
+  zonesJson      String   @db.LongText
+  publishedZonesJson String? @db.LongText
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  versions     LayoutVersion[]
+  screens      Screen[]
+  screenGroups ScreenGroup[]
+
+  @@index([tenantId])
+  @@index([isTemplate])
+}
+
+model LayoutVersion {
+  id           String   @id @default(cuid())
+  layoutId     String
+  layout       Layout   @relation(fields: [layoutId], references: [id], onDelete: Cascade)
+  version      Int
+  zonesJson    String   @db.LongText
+  canvasWidth  Int      @default(1920)
+  canvasHeight Int      @default(1080)
+  orientation  String   @default("LANDSCAPE")
+  createdById  String?
+  note         String?
+  createdAt    DateTime @default(now())
+
+  @@unique([layoutId, version])
+  @@index([layoutId])
+}
+
+model ScreenGroup {
+  id               String   @id @default(cuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name             String
+  description      String   @default("")
+  assignedLayoutId String?
+  assignedLayout   Layout?  @relation(fields: [assignedLayoutId], references: [id], onDelete: SetNull)
+  isVideoWall      Boolean  @default(false)
+  wallRows         Int      @default(1)
+  wallCols         Int      @default(1)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  screens Screen[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model Screen {
+  id               String       @id @default(cuid())
+  tenantId         String
+  tenant           Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  groupId          String?
+  group            ScreenGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  assignedLayoutId String?
+  assignedLayout   Layout?      @relation(fields: [assignedLayoutId], references: [id], onDelete: SetNull)
+  name             String
+  location         String       @default("")
+  tags             String       @default("[]") @db.Text
+  width            Int          @default(1920)
+  height           Int          @default(1080)
+  orientation      String       @default("LANDSCAPE") // LANDSCAPE | PORTRAIT
+  timezone         String       @default("Asia/Jakarta")
+  status           String       @default("UNPAIRED") // ONLINE | OFFLINE | IDLE | UNPAIRED
+  lastSeenAt       DateTime?
+  lastAlertedAt    DateTime?
+  appVersion       String?
+  ipAddress        String?      @db.VarChar(45)
+  currentPlayingJson String?    @db.Text
+  wallRow          Int?
+  wallCol          Int?
+  bezelPx          Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  deviceTokens DeviceToken[]
+
+  @@index([tenantId])
+  @@index([groupId])
+  @@index([status])
+}
+
+model DevicePairing {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  screenId         String?
+  tenantId         String?
+  deviceTokenPlain String?   @db.Text
+  status           String    @default("PENDING") // PENDING | CLAIMED | EXPIRED
+  metaJson         String?   @db.Text
+  expiresAt        DateTime
+  claimedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model DeviceToken {
+  id         String    @id @default(cuid())
+  screenId   String
+  screen     Screen    @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @db.VarChar(255)
+  label      String    @default("Primary")
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([screenId])
+  @@index([tenantId])
 }

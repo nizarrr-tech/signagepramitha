@@ -1,25 +1,42 @@
-/**
- * Player page — disable SSR sepenuhnya.
- * Semua logika ada di PlayerApp (dynamic import, no SSR).
- */
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/router';
 
-// Ini satu-satunya cara yang benar di Next.js Pages Router
-// untuk disable SSR sepenuhnya pada sebuah halaman
-const PlayerApp = dynamic(() => import('../components/PlayerApp'), {
+const LegacyPlayerApp = dynamic(() => import('../components/PlayerApp'), {
   ssr: false,
   loading: () => (
     <div style={{
       position: 'fixed', inset: 0, background: '#000',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
+      color: '#666', fontFamily: 'sans-serif', fontSize: 16,
     }}>
-      <div style={{ color: 'rgba(255,255,255,.4)', fontSize: 18 }}>
-        Memuat player...
-      </div>
+      Loading player...
+    </div>
+  ),
+});
+
+const SmartPlayer = dynamic(() => import('../components/SmartPlayer'), {
+  ssr: false,
+  loading: () => (
+    <div style={{
+      position: 'fixed', inset: 0, background: '#000',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      color: '#666', fontFamily: 'sans-serif', fontSize: 16,
+    }}>
+      Loading player...
     </div>
   ),
 });
 
 export default function PlayerPage() {
-  return <PlayerApp />;
+  const router = useRouter();
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('client')) {
+      return <LegacyPlayerApp />;
+    }
+  }
+  if (router.query.client) {
+    return <LegacyPlayerApp />;
+  }
+  return <SmartPlayer />;
 }

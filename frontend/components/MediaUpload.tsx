@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { Upload, Trash2, Film, Image, Loader2 } from 'lucide-react';
-import { uploadFile, deleteMedia, API_URL } from '../lib/api';
+import { uploadFile, deleteMedia, resolveMediaUrl } from '../lib/api';
 import toast from 'react-hot-toast';
 
 interface Media {
@@ -100,7 +100,7 @@ export default function MediaUpload({ type, items, onRefresh, onSelect, selected
               >
                 {type === 'IMAGE' ? (
                   <img
-                    src={`${API_URL}${item.url}`}
+                    src={resolveMediaUrl(item.url)}
                     alt={item.filename}
                     className="w-full h-20 object-cover"
                   />
