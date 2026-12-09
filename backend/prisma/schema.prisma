@@ -214,7 +214,7 @@ model MediaResource {
   height       Int?
   duration     Int?
   folder       String   @default("root")
-  tags         String   @default("[]") @db.Text
+  tags         String   @default("[]") @db.VarChar(1000)
   metadataJson String?  @db.Text
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -306,7 +306,7 @@ model Advertiser {
   contactName    String   @default("")
   contactEmail   String   @default("")
   contactPhone   String   @default("")
-  billingAddress String   @default("") @db.Text
+  billingAddress String   @default("") @db.VarChar(1000)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -369,8 +369,8 @@ model AdPlacement {
   zoneId            String?
   startDate         String     // YYYY-MM-DD
   endDate           String     // YYYY-MM-DD
-  daysOfWeekJson    String     @default("[]") @db.Text
-  timeSlotsJson     String     @default("[]") @db.Text
+  daysOfWeekJson    String     @default("[]") @db.VarChar(500)
+  timeSlotsJson     String     @default("[]") @db.VarChar(500)
   durationSec       Int        @default(15)
   frequency         Int        @default(1) // play every N items or minutes
   rotationRule      String     @default("EVERY_N_ITEMS") // EVERY_N_ITEMS | EVERY_N_MINUTES | FIXED_TIME
@@ -431,7 +431,7 @@ model AlertEvent {
   type             String    @default("SCREEN_OFFLINE")
   severity         String    @default("CRITICAL")
   message          String    @db.Text
-  channelsSent     String    @default("[\"in_app\"]") @db.Text
+  channelsSent     String    @default("[\"in_app\"]") @db.VarChar(500)
   acknowledgedAt   DateTime?
   acknowledgedById String?
   createdAt        DateTime  @default(now())
@@ -520,7 +520,7 @@ model Screen {
   assignedLayout   Layout?      @relation(fields: [assignedLayoutId], references: [id], onDelete: SetNull)
   name             String
   location         String       @default("")
-  tags             String       @default("[]") @db.Text
+  tags             String       @default("[]") @db.VarChar(1000)
   width            Int          @default(1920)
   height           Int          @default(1080)
   orientation      String       @default("LANDSCAPE") // LANDSCAPE | PORTRAIT
