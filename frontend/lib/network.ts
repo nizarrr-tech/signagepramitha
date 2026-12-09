@@ -25,18 +25,15 @@ export function getServerUrl(): string {
   const qp = params.get('api');
   if (qp) return qp.replace(/\/$/, '');
 
-  // 2. Jika NEXT_PUBLIC_API_URL di-set (Vercel/production), env selalu menang.
-  //    localStorage hanya berlaku di development (env = localhost).
+  // 2. env variable (injected by next.config.js at build time)
   const envUrl = process.env.NEXT_PUBLIC_API_URL;
-  if (envUrl && envUrl !== DEFAULT_SERVER_URL) {
-    return envUrl.replace(/\/$/, '');
-  }
+  if (envUrl) return envUrl.replace(/\/$/, '');
 
-  // 3. localStorage (hanya efektif di dev, ketika env = localhost)
+  // 3. localStorage fallback (dev only)
   const saved = localStorage.getItem(LS_KEY);
   if (saved) return saved.replace(/\/$/, '');
 
-  return envUrl ? envUrl.replace(/\/$/, '') : DEFAULT_SERVER_URL;
+  return DEFAULT_SERVER_URL;
 }
 
 /** Simpan server URL ke localStorage */
