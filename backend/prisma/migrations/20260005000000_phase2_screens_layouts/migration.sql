@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS `Screen` (
   `assignedLayoutId` VARCHAR(191) NULL,
   `name`             VARCHAR(191) NOT NULL,
   `location`         VARCHAR(191) NOT NULL DEFAULT '',
-  `tags`             TEXT         NOT NULL,
+  `tags`             TEXT         NULL,
   `width`            INTEGER      NOT NULL DEFAULT 1920,
   `height`           INTEGER      NOT NULL DEFAULT 1080,
   `orientation`      VARCHAR(191) NOT NULL DEFAULT 'LANDSCAPE',

@@ -8,7 +8,7 @@ ALTER TABLE `MediaResource`
   ADD COLUMN `width` INTEGER NULL,
   ADD COLUMN `height` INTEGER NULL,
   ADD COLUMN `folder` VARCHAR(191) NOT NULL DEFAULT 'root',
-  ADD COLUMN `tags` TEXT NOT NULL,
+  ADD COLUMN `tags` TEXT NULL,
   ADD COLUMN `metadataJson` TEXT NULL,
   ADD COLUMN `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   ADD INDEX `MediaResource_tenantId_folder_idx` (`tenantId`, `folder`),
