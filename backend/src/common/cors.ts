@@ -1,6 +1,11 @@
 /** Parse CORS_ORIGINS env var — supports wildcard globs such as https://*.vercel.app */
 export function parseCorsOrigins(raw: string | undefined): (string | RegExp)[] {
-  const defaults = ['http://localhost:3000', 'http://localhost:3002'];
+  const defaults = [
+    'http://localhost:3000',
+    'http://localhost:3002',
+    /^https:\/\/[^/]+\.vercel\.app$/,
+    /^https:\/\/[^/]+\.railway\.app$/,
+  ];
   if (!raw || !raw.trim()) return defaults;
   return raw
     .split(',')
