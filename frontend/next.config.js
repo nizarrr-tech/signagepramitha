@@ -10,8 +10,8 @@ const nextConfig = {
     ],
   },
   env: {
-    NEXT_PUBLIC_API_URL:        process.env.NEXT_PUBLIC_API_URL        || 'http://localhost:3001',
-    NEXT_PUBLIC_WS_URL:         process.env.NEXT_PUBLIC_WS_URL         || 'http://localhost:3001',
+    NEXT_PUBLIC_API_URL:        process.env.NEXT_PUBLIC_API_URL        || 'https://signagepramitha-production.up.railway.app',
+    NEXT_PUBLIC_WS_URL:         process.env.NEXT_PUBLIC_WS_URL         || 'https://signagepramitha-production.up.railway.app',
     NEXT_PUBLIC_DEFAULT_CLIENT: process.env.NEXT_PUBLIC_DEFAULT_CLIENT || 'PRAMITHA',
   },
 };
