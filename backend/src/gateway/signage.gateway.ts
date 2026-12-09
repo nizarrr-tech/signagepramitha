@@ -9,11 +9,7 @@ import { Logger } from '@nestjs/common';
 import { parseCorsOrigins } from '../common/cors';
 
 @WebSocketGateway({
-  cors: {
-    origin: parseCorsOrigins(process.env.CORS_ORIGINS),
-    methods: ['GET', 'POST'],
-    credentials: true,
-  },
+  cors: { origin: true, credentials: true },
 })
 export class SignageGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()

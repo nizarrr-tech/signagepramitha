@@ -26,7 +26,7 @@ async function bootstrap() {
   app.use(securityHeadersMiddleware);
   app.use(cookieParser());
   app.enableCors({
-    origin: corsOrigins,
+    origin: true,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     allowedHeaders: 'Content-Type, Accept, Authorization, x-admin-secret, x-tenant-id',
     credentials: true,
