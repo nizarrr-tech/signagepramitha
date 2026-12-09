@@ -20,19 +20,23 @@ export function getServerUrl(): string {
   if (typeof window === 'undefined') {
     return process.env.NEXT_PUBLIC_API_URL || DEFAULT_SERVER_URL;
   }
-  // 1. query param
+  // 1. query param (override sementara)
   const params = new URLSearchParams(window.location.search);
   const qp = params.get('api');
   if (qp) return qp.replace(/\/$/, '');
 
-  // 2. localStorage
+  // 2. Jika NEXT_PUBLIC_API_URL di-set (Vercel/production), env selalu menang.
+  //    localStorage hanya berlaku di development (env = localhost).
+  const envUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (envUrl && envUrl !== DEFAULT_SERVER_URL) {
+    return envUrl.replace(/\/$/, '');
+  }
+
+  // 3. localStorage (hanya efektif di dev, ketika env = localhost)
   const saved = localStorage.getItem(LS_KEY);
   if (saved) return saved.replace(/\/$/, '');
 
-  // 3. env
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
-
-  return DEFAULT_SERVER_URL;
+  return envUrl ? envUrl.replace(/\/$/, '') : DEFAULT_SERVER_URL;
 }
 
 /** Simpan server URL ke localStorage */
