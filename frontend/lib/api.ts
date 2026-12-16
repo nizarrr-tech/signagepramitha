@@ -7,7 +7,9 @@ import {
 
 export const API_URL = typeof window !== 'undefined'
   ? getServerUrl()
-  : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001');
+  : (process.env.NEXT_PUBLIC_API_URL || 'https://signagepramitha-production.up.railway.app');
+
+export const getApiUrl = () => getServerUrl();
 
 export function resolveMediaUrl(url: string): string {
   if (!url) return '';
@@ -21,7 +23,7 @@ export function resolveMediaUrl(url: string): string {
 function makeApi(): AxiosInstance {
   const base = typeof window !== 'undefined'
     ? getServerUrl()
-    : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001');
+    : (process.env.NEXT_PUBLIC_API_URL || 'https://signagepramitha-production.up.railway.app');
 
   const instance = axios.create({ baseURL: base, timeout: 30000, withCredentials: true });
 
