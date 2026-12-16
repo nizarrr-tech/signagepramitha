@@ -9,7 +9,20 @@ import { Logger } from '@nestjs/common';
 import { parseCorsOrigins } from '../common/cors';
 
 @WebSocketGateway({
-  cors: { origin: true, credentials: true },
+  cors: {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow: boolean) => void) => {
+      if (!origin) return callback(null, true);
+      const exact = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+      const patterns = (process.env.CORS_ORIGIN_PATTERNS || '').split(',').map(s => s.trim()).filter(Boolean);
+      for (const o of exact) { if (o === origin) return callback(null, true); }
+      for (const p of patterns) {
+        try { if (new RegExp(p).test(origin)) return callback(null, true); } catch {}
+      }
+      if (process.env.NODE_ENV !== 'production') return callback(null, true);
+      return callback(null, false);
+    },
+    credentials: true,
+  },
 })
 export class SignageGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
